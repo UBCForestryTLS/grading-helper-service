@@ -119,7 +119,7 @@ def render_instructor_ui(
     .override-form input {{ padding: 4px 6px; font-size: 0.85em; border: 1px solid #ccc;
                             border-radius: 4px; width: 70px; }}
     .override-form textarea {{ padding: 4px 6px; font-size: 0.85em; border: 1px solid #ccc;
-                            border-radius: 4px; resize: vertical; width: 100%; }}
+                            border-radius: 4px; resize: vertical; width: auto; }}
     .override-form .btn-row {{ display: flex; gap: 4px; }}
     .btn-save {{ background: #006600; padding: 3px 10px; font-size: 0.82em; }}
     .btn-save:hover {{ background: #004d00; }}
@@ -265,7 +265,7 @@ def render_instructor_ui(
       <div class="results-header">
         <div>
           <h2 id="results-title">Grading Results</h2>
-          <button id="btn-toggle-prompt" class="btn-link hidden" style="margin-top:4px; display:block;" onclick="togglePromptDisplay()">Show prompt used</button>
+          <button id="btn-toggle-prompt" style="margin-top:4px; display:block;" onclick="togglePromptDisplay()">Show prompt used</button>
         </div>
         <button id="btn-back-history" class="btn-link hidden"
                 onclick="backToHistory()">&larr; Back to Past Jobs</button>
@@ -342,7 +342,7 @@ def render_instructor_ui(
             <thead>
             <tr>
                 <th>Question / Student Answer</th>
-                <th>AI Confidence / Grade</th>
+                <th>Grade / AI Confidence</th>
                 <th>Max</th>
                 <th>Feedback</th>
                 <th>Override</th>
@@ -829,7 +829,7 @@ def render_instructor_ui(
         uids.forEach(uid => updateGroupHeader(uid, totals[uid]));
     }}
 
-    function toggleGroup(uid) {{
+    function toggleGroup(uid, trigger) {{
         const nowCollapsed = collapsedGroups.has(uid);
         if (nowCollapsed) {{
             collapsedGroups.delete(uid); 
@@ -838,6 +838,10 @@ def render_instructor_ui(
             collapsedGroups.add(uid);
             }}
         applyView();
+
+        if (trigger){{
+            trigger.focus();
+        }}
     }}
 
     // Fetch all submissions for the current job and render them grouped by
@@ -898,9 +902,12 @@ def render_instructor_ui(
         headerRow.dataset.uid = uid;
         headerRow.setAttribute('tabindex', 0)
         headerRow.setAttribute('role','button')
-        headerRow.addEventListener('click', () => toggleGroup(uid));
+        headerRow.addEventListener('click', () => toggleGroup(uid, headerRow));
         headerRow.addEventListener('keydown', e => {{
-        if (e.key === 'Enter' || e.key === ' ') {{ e.preventDefault(); toggleGroup(uid); }}
+        if (e.key === 'Enter' || e.key === ' ') {{ 
+            e.preventDefault();
+            toggleGroup(uid, headerRow);
+            }}
         }});
         const studentTotals = totals[uid]
         const headerTd = document.createElement('td');
@@ -953,7 +960,7 @@ def render_instructor_ui(
         tdG.appendChild(createEl('span', 'badge-override', 'edited'));
         }}
 
-        tdCG.append(confDiv, tdG);
+        tdCG.append(tdG, confDiv);
         tr.appendChild(tdCG);
 
           if (sub.grading_status === 'FAILED' && !isOverridden) {{

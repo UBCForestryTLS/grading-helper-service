@@ -186,7 +186,7 @@ class TestConfidenceUI:
         assert cls in _render()
 
     def test_confidence_column_header(self):
-        assert "<th>AI Confidence / Grade</th>" in _render()
+        assert "<th>Grade / AI Confidence</th>" in _render()
 
     def test_student_header_spans_all_five_columns(self):
         assert "headerTd.colSpan = 5" in _render()
