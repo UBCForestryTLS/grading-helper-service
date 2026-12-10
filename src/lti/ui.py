@@ -303,7 +303,7 @@ def render_instructor_ui(
         </select>
 
         <label for="conf-filter">Confidence:</label>
-        <select id="conf-filter" onchange="onFilterChange()">
+        <select id="conf-filter" onchange="onConfFilterChange()">
           <option value="all">All</option>
           <option value="low">Low (0–50)</option>
           <option value="medium">Medium (51–79)</option>
@@ -414,6 +414,13 @@ def render_instructor_ui(
 
     function onFilterChange() {{ readFilters(); applyView(); }}
 
+    function onConfFilterChange() {{
+        const sel = document.getElementById('conf-filter').value;
+        const input = document.getElementById('conf-value');
+        if (sel === 'custom' && input.value === '') input.value = '0';
+        onFilterChange();
+    }}
+
     function clearFilters() {{
       document.getElementById('conf-filter').value = 'all';
       document.getElementById('conf-op').value = 'gte';
@@ -438,6 +445,7 @@ def render_instructor_ui(
       const c = sub.ai_confidence, m = filterState.conf;
       if (m === 'all') return true;
       if (m === 'none') return c == null;
+      if (m === 'custom' && filterState.value == null) return true;
       if (c == null) return false;
       if (m === 'low' || m === 'medium' || m === 'high') return confidenceBand(c) === m;
 
