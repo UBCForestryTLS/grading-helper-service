@@ -19,6 +19,8 @@ jobs:
         uses: astral-sh/setup-uv@v4
       - name: Set up Python
         run: uv python install
+      - name: Install Playwright browsers
+        run: uv run playwright install --with-deps chromium
       - name: Install dependencies
         run: uv sync
       - name: Lint
@@ -27,6 +29,7 @@ jobs:
         run: uv run ruff format --check .
       - name: Run tests
         run: uv run pytest tests/ -v
+
 
   changes:
     # Detects whether the push touched application code or only docs, so the
