@@ -461,14 +461,13 @@ def test_revert_removes_row_under_overridden_filter(conf_app):
     conf_app.click('tr[data-submission-id="a1"] .btn-revert')
     assert_row_order(conf_app, ["b1"])
 
-    def test_typed_text_survives_being_filtered_out_and_back(conf_app):
-        conf_app.fill("#input-feedback-a1", "half-written note")
-        conf_app.select_option(CONF, "high")  # a1 (30) leaves the DOM
-        assert_row_order(conf_app, ["b1", "c4"])
-        conf_app.get_by_role("button", name="Clear filters").click()
-        expect(conf_app.locator("#input-feedback-a1")).to_have_value(
-            "half-written note"
-        )
+
+def test_typed_text_survives_being_filtered_out_and_back(conf_app):
+    conf_app.fill("#input-feedback-a1", "half-written note")
+    conf_app.select_option(CONF, "high")  # a1 (30) leaves the DOM
+    assert_row_order(conf_app, ["b1", "c4"])
+    conf_app.get_by_role("button", name="Clear filters").click()
+    expect(conf_app.locator("#input-feedback-a1")).to_have_value("half-written note")
 
 
 def test_reopening_job_resets_sort_and_filters(conf_app):
