@@ -1,5 +1,6 @@
 """Tests for DynamoDB repository layer."""
 
+import pytest
 from uuid import uuid4
 
 from src.models.grading_job import GradingJob, JobStatus
@@ -653,3 +654,31 @@ class TestSubmissionRepository:
 
         assert result is not None
         assert result.ai_confidence is None
+
+    def test_review_first_reviewer_wins_and_regrade_clears(self, dynamodb_table):
+        from datetime import datetime, timezone
+
+        from src.repositories.submission import AlreadyReviewedError
+
+        repo = SubmissionRepository(table=dynamodb_table)
+        sub = Submission(
+            job_id=uuid4(),
+            question_id=1,
+            question_name="Q1",
+            question_type="essay_question",
+            question_text="Why?",
+            points_possible=5.0,
+            student_answer="A",
+            canvas_points=0.0,
+            correct_answers=[],
+        )
+        repo.batch_create([sub])
+        ids = (sub.job_id, sub.submission_id)
+
+        assert repo.mark_reviewed(*ids, "u1", "Alice").reviewed_by == "u1"
+        with pytest.raises(AlreadyReviewedError):
+            repo.mark_reviewed(*ids, "u2", "Bob")
+
+        repo.update_ai_grade(*ids, 3.0, "ok", datetime.now(timezone.utc))
+        assert repo.get(*ids).reviewed_by is None
+        assert repo.mark_reviewed(sub.job_id, uuid4(), "u1", "Alice") is None

@@ -184,6 +184,7 @@ def render_instructor_ui(
     .view-controls select {{ width: auto; margin-bottom: 0; }}
     .student-tag {{ display: none; font-size: 0.8em; color: #666; margin-bottom: 6px; }}
     #results-table.flat-view .student-tag {{ display: block; }}
+    .review-box {{ margin-top: 10px; font-size: 0.85em; }}
   </style>
 </head>
 <body>
@@ -327,6 +328,13 @@ def render_instructor_ui(
           <option value="not_overridden">Not overridden</option>
         </select>
 
+        <label for="review-filter">Review status:</label>
+        <select id="review-filter" onchange="onFilterChange()">
+          <option value="all">All</option>
+          <option value="reviewed">Reviewed</option>
+          <option value="not_reviewed">Not reviewed</option>
+        </select>
+
         <button class="btn-link" onclick="clearFilters()">Clear filters</button>
         <span id="view-count" class="status"></span>
       </div>
@@ -398,8 +406,9 @@ def render_instructor_ui(
     let rowNodes = {{}};
     let sortDir = null;
     const collapsedGroups = new Set();
+    let lastReviewRefresh = 0;
 
-    let filterState = {{ conf: 'all', op: 'gte', value: null, override: 'all' }};
+    let filterState = {{ conf: 'all', op: 'gte', value: null, override: 'all', review: 'all' }};
 
     function readFilters() {{
       const raw = document.getElementById('conf-value').value;
@@ -408,6 +417,7 @@ def render_instructor_ui(
       filterState.op = document.getElementById('conf-op').value;
       filterState.value = (num === null || isNaN(num)) ? null : num;
       filterState.override = document.getElementById('override-filter').value;
+      filterState.review = document.getElementById('review-filter').value;
       document.getElementById('conf-custom')
         .classList.toggle('hidden', filterState.conf !== 'custom');
     }}
@@ -426,6 +436,7 @@ def render_instructor_ui(
       document.getElementById('conf-op').value = 'gte';
       document.getElementById('conf-value').value = '';
       document.getElementById('override-filter').value = 'all';
+      document.getElementById('review-filter').value = 'all';
       onFilterChange();
     }}
 
@@ -468,13 +479,14 @@ def render_instructor_ui(
       return (filterState.override === 'overridden') === isOverridden(sub);
     }}
 
-    function matchesFilters(sub) {{ return matchesConfidenceFilter(sub) && matchesOverrideFilter(sub); }}
+    function matchesFilters(sub) {{ return matchesConfidenceFilter(sub) && matchesOverrideFilter(sub) && matchesReviewFilter(sub); }}
 
     function syncSubmission(submissionId, updated) {{
       for (const uid of groupOrder) {{
         const sub = currentGroups[uid].find(s => String(s.submission_id) === String(submissionId));
         if (sub) {{
             Object.assign(sub,updated);
+            renderReview(sub);
             return;
         }}
       }}
@@ -900,6 +912,8 @@ def render_instructor_ui(
 
       headerNodes = {{}};
       rowNodes = {{}};
+
+      lastReviewRefresh = Date.now();
       
       const totals = computeTotals();
 
@@ -1013,9 +1027,11 @@ def render_instructor_ui(
         </div>
         `;
         tdO.querySelector('textarea').value = sub.instructor_feedback ?? '';
+        tdO.appendChild(createEl('div', 'review-box'));
 
         tr.appendChild(tdO);
         rowNodes[sub.submission_id] = tr;
+        renderReview(sub);
         }});
       }});
 
@@ -1452,12 +1468,85 @@ document.getElementById('btn-cancel-grading').addEventListener('click', async ()
         updateColumnWidths();
     }}
 
+    function isReviewed(sub) {{ return sub.reviewed_by != null; }}
+
+    function matchesReviewFilter(sub) {{
+        if (filterState.review === 'all') return true;
+        return (filterState.review === 'reviewed') === isReviewed(sub);
+    }}
+
+    function renderReview(sub) {{
+        const row = rowNodes[sub.submission_id];
+        const box = row && row.querySelector('.review-box');
+         if (!box) return;
+        box.textContent = '';
+        const label = createEl('label');
+        const checkbox = createEl('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = isReviewed(sub);
+        checkbox.addEventListener('change', () => setReview(sub, checkbox));
+        label.append(checkbox, ' Reviewed');
+        box.appendChild(label);
+        if (isReviewed(sub)) {{
+            box.appendChild(createEl('div', 'status',
+            'by ' + (sub.reviewed_by_name || sub.reviewed_by) + ', ' +
+            new Date(sub.reviewed_at).toLocaleString()));
+        }}
+        box.appendChild(createEl('div', 'error review-msg'));
+    }}
+
+    async function setReview(sub, checkbox) {{
+        const row = rowNodes[sub.submission_id];
+        let error = '';
+        checkbox.disabled = true;
+        try {{
+            const resp = await fetch(
+            BASE_URL + '/jobs/' + currentJobId + '/submissions/' + sub.submission_id + '/review',
+            {{ method: checkbox.checked ? 'POST' : 'DELETE', headers: authHeaders() }});
+            if (resp.ok) {{
+            Object.assign(sub, await resp.json());
+            }} else {{
+            error = await getErrorMessage(resp);
+            if (resp.status === 409) await refreshReviewState(true);
+            }}
+        }} catch (e) {{
+            error = 'Could not connect. Please try again.';
+        }}
+        renderReview(sub);
+        row.querySelector('.review-msg').textContent = error;
+        if (filterState.review !== 'all') applyView();
+    }}
+
+    async function refreshReviewState(force) {{
+        const jobId = currentJobId;
+        if (!jobId || (!force && Date.now() - lastReviewRefresh < 15000)) return;
+        lastReviewRefresh = Date.now();
+        try {{
+            const resp = await fetch(BASE_URL + '/jobs/' + jobId + '/submissions',
+            {{ headers: authHeaders() }});
+            if (!resp.ok || jobId !== currentJobId) return;
+            (await resp.json()).forEach(f => {{
+            const sub = currentSubs.find(s => s.submission_id === f.submission_id);
+            if (!sub || sub.reviewed_by === f.reviewed_by) return;
+            sub.reviewed_by = f.reviewed_by;
+            sub.reviewed_by_name = f.reviewed_by_name;
+            sub.reviewed_at = f.reviewed_at;
+            renderReview(sub);
+            }});
+            if (filterState.review !== 'all') applyView();
+        }} catch (e) {{}}
+    }}
+
+    document.addEventListener('visibilitychange', () => {{
+      if (!document.hidden) refreshReviewState(false);
+    }});
+
     function applyView() {{
         const tbody = document.getElementById('results-tbody');
         const table = document.getElementById('results-table');
         tbody.innerHTML = '';
 
-        const flat = sortDir !== null || filterState.conf !== 'all' || filterState.override !== 'all';
+        const flat = sortDir !== null || filterState.conf !== 'all' || filterState.override !== 'all' || filterState.review !== 'all';
         table.classList.toggle('flat-view', flat);
         let shown = 0, total = 0;
 

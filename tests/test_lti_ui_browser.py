@@ -485,3 +485,21 @@ def test_sort_and_filter_cause_no_js_errors(conf_app):
     conf_app.select_option(OVERRIDE, "overridden")
     conf_app.get_by_role("button", name="Clear filters").click()
     assert conf_app.js_errors == []
+
+
+def test_review_checkbox_and_filter(app):
+    reviewed = {
+        "reviewed_by": "u1",
+        "reviewed_by_name": "Alice",
+        "reviewed_at": "2026-01-01T00:00:00Z",
+    }
+    app.route(
+        f"{BASE}/jobs/job1/submissions/a1/review",
+        lambda route: route.fulfill(json=reviewed),
+    )
+    box = app.locator('tr[data-submission-id="a1"] .review-box')
+    box.locator("input").click()
+    expect(box).to_contain_text("by Alice")
+    app.select_option("#review-filter", "reviewed")
+    assert_row_order(app, ["a1"])
+    assert app.js_errors == []

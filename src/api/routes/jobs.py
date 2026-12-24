@@ -11,7 +11,7 @@ from src.core.validation import validate_grade
 from src.models.grading_job import GradingJob, GradingJobCreate, JobStatus
 from src.models.submission import Submission, GradingStatus
 from src.repositories.grading_job import GradingJobRepository
-from src.repositories.submission import SubmissionRepository
+from src.repositories.submission import SubmissionRepository, AlreadyReviewedError
 from src.services.grading import GradingService
 from src.services.ingestion import IngestionService
 
@@ -274,4 +274,51 @@ def override_submission(
     if updated is None:
         raise HTTPException(status_code=404, detail="Submission not found")
 
+    return updated
+
+
+def _require_reviewable_job(job_id: UUID, session: SessionUser) -> None:
+    job = _get_job_repo().get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    if job.course_id != session.course_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    if job.status not in (JobStatus.COMPLETED, JobStatus.COMPLETED_WITH_ERRORS):
+        raise HTTPException(status_code=409, detail="Grading has not finished.")
+
+
+@router.post("/{job_id}/submissions/{submission_id}/review", response_model=Submission)
+def mark_submission_reviewed(
+    job_id: UUID,
+    submission_id: UUID,
+    session: SessionUser = Depends(require_instructor),
+) -> Submission:
+    _require_reviewable_job(job_id, session)
+    try:
+        updated = _get_sub_repo().mark_reviewed(
+            job_id,
+            submission_id,
+            session.canvas_user_id,
+            session.name or session.canvas_user_id,
+        )
+    except AlreadyReviewedError as e:
+        who = e.submission.reviewed_by_name or e.submission.reviewed_by
+        raise HTTPException(status_code=409, detail=f"Already reviewed by {who}.")
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Submission not found")
+    return updated
+
+
+@router.delete(
+    "/{job_id}/submissions/{submission_id}/review", response_model=Submission
+)
+def unmark_submission_reviewed(
+    job_id: UUID,
+    submission_id: UUID,
+    session: SessionUser = Depends(require_instructor),
+) -> Submission:
+    _require_reviewable_job(job_id, session)
+    updated = _get_sub_repo().clear_review(job_id, submission_id)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Submission not found")
     return updated
