@@ -1186,3 +1186,47 @@ class TestRetryFailedJob:
 
         assert response.status_code == 200
         mock_service.retry_failed.assert_called_once()
+
+
+class TestSubmissionReview:
+    def test_mark_unmark_and_rejections(
+        self,
+        client,
+        session_token,
+        sample_canvas_data,
+        dynamodb_table,
+        instructor_launch,
+    ):
+        from uuid import UUID, uuid4
+
+        from src.models.grading_job import JobStatus
+        from src.repositories.grading_job import GradingJobRepository
+        from src.repositories.submission import SubmissionRepository
+
+        auth = {"Authorization": f"Bearer {session_token}"}
+        body = {
+            "course_id": "C100",
+            "quiz_id": "Q50",
+            "job_name": "Test Job",
+            "canvas_data": sample_canvas_data,
+        }
+        job_id = client.post("/jobs", json=body, headers=auth).json()["job_id"]
+        resp = client.get(f"/jobs/{job_id}/submissions", headers=auth)
+        assert resp.status_code == 200, resp.text
+        sub_id = resp.json()[0]["submission_id"]
+        url = f"/jobs/{job_id}/submissions/{sub_id}/review"
+
+        assert client.post(url, headers=auth).status_code == 409  # not finished
+        GradingJobRepository(table=dynamodb_table).update_status(
+            UUID(job_id), JobStatus.COMPLETED
+        )
+        assert client.post(url, headers=auth).json()["reviewed_by"]
+        assert client.delete(url, headers=auth).json()["reviewed_by"] is None
+
+        SubmissionRepository(table=dynamodb_table).mark_reviewed(
+            UUID(job_id), UUID(sub_id), "other", "Other Person"
+        )
+        assert client.post(url, headers=auth).status_code == 409
+
+        missing = f"/jobs/{job_id}/submissions/{uuid4()}/review"
+        assert client.post(missing, headers=auth).status_code == 404

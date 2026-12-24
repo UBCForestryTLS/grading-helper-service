@@ -38,6 +38,9 @@ class Submission(BaseModel):
     instructor_feedback: str | None = None
     overridden_by: str | None = None
     overridden_at: datetime | None = None
+    reviewed_by: str | None = None
+    reviewed_by_name: str | None = None
+    reviewed_at: datetime | None = None
     grading_error: str | None = None
     grading_status: GradingStatus = GradingStatus.PENDING
 

@@ -4,9 +4,16 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 from src.core.aws import get_dynamodb_table
 from src.models.submission import GradingStatus, Submission
+
+
+class AlreadyReviewedError(Exception):
+    def __init__(self, submission: Submission):
+        self.submission = submission
+        super().__init__(f"Submission {submission.submission_id} already reviewed")
 
 
 class SubmissionRepository:
@@ -58,6 +65,13 @@ class SubmissionRepository:
         if sub.overridden_at is not None:
             item["overridden_at"] = sub.overridden_at.isoformat()
 
+        if sub.reviewed_by is not None:
+            item["reviewed_by"] = sub.reviewed_by
+        if sub.reviewed_by_name is not None:
+            item["reviewed_by_name"] = sub.reviewed_by_name
+        if sub.reviewed_at is not None:
+            item["reviewed_at"] = sub.reviewed_at.isoformat()
+
         if sub.grading_error is not None:
             item["grading_error"] = sub.grading_error
         return item
@@ -98,6 +112,13 @@ class SubmissionRepository:
             overridden_at=(
                 datetime.fromisoformat(item["overridden_at"])
                 if item.get("overridden_at")
+                else None
+            ),
+            reviewed_by=item.get("reviewed_by"),
+            reviewed_by_name=item.get("reviewed_by_name"),
+            reviewed_at=(
+                datetime.fromisoformat(item["reviewed_at"])
+                if item.get("reviewed_at")
                 else None
             ),
             grading_status=GradingStatus(item.get("grading_status", "PENDING")),
@@ -148,6 +169,7 @@ class SubmissionRepository:
             update_expression += ", ai_confidence = :confidence"
             expression_values[":confidence"] = ai_confidence
 
+        update_expression += " REMOVE reviewed_by, reviewed_by_name, reviewed_at"
         self.table.update_item(
             Key={"pk": f"JOB#{job_id}", "sk": f"SUB#{submission_id}"},
             UpdateExpression=update_expression,
@@ -200,3 +222,50 @@ class SubmissionRepository:
     def list_failed_by_job(self, job_id: UUID) -> list[Submission]:
         subs = self.list_by_job(job_id)
         return [s for s in subs if s.grading_status == GradingStatus.FAILED]
+
+    def mark_reviewed(
+        self, job_id: UUID, submission_id: UUID, user_id: str, user_name: str
+    ) -> Submission | None:
+        """First reviewer wins. Returns None if the submission does not exist."""
+        try:
+            response = self.table.update_item(
+                Key={"pk": f"JOB#{job_id}", "sk": f"SUB#{submission_id}"},
+                UpdateExpression=(
+                    "SET reviewed_by = :rb, reviewed_by_name = :rn, reviewed_at = :ra"
+                ),
+                ConditionExpression=(
+                    "attribute_exists(pk) AND attribute_not_exists(reviewed_by)"
+                ),
+                ExpressionAttributeValues={
+                    ":rb": user_id,
+                    ":rn": user_name,
+                    ":ra": datetime.now(timezone.utc).isoformat(),
+                },
+                ReturnValues="ALL_NEW",
+            )
+        except ClientError as e:
+            if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                raise
+            item = self.table.get_item(
+                Key={"pk": f"JOB#{job_id}", "sk": f"SUB#{submission_id}"},
+                ConsistentRead=True,
+            ).get("Item")
+            existing = self._from_item(item) if item else None
+            if existing is None or existing.reviewed_by in (None, user_id):
+                return existing
+            raise AlreadyReviewedError(existing) from e
+        return self._from_item(response["Attributes"])
+
+    def clear_review(self, job_id: UUID, submission_id: UUID) -> Submission | None:
+        try:
+            response = self.table.update_item(
+                Key={"pk": f"JOB#{job_id}", "sk": f"SUB#{submission_id}"},
+                UpdateExpression="REMOVE reviewed_by, reviewed_by_name, reviewed_at",
+                ConditionExpression="attribute_exists(pk)",
+                ReturnValues="ALL_NEW",
+            )
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return None
+            raise
+        return self._from_item(response["Attributes"])

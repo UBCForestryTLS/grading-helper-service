@@ -200,6 +200,7 @@ class TestConfidenceUI:
             "conf-op",
             "conf-value",
             "override-filter",
+            "review-filter",
             "view-count",
         ],
     )
@@ -366,7 +367,8 @@ class TestUiLogicInNode:
         assert (
             "const flat = sortDir !== null || "
             "filterState.conf !== 'all' || "
-            "filterState.override !== 'all';"
+            "filterState.override !== 'all' || "
+            "filterState.review !== 'all';"
         ) in html
 
         assert "table.classList.toggle('flat-view', flat)" in html

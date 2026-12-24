@@ -485,3 +485,45 @@ def test_sort_and_filter_cause_no_js_errors(conf_app):
     conf_app.select_option(OVERRIDE, "overridden")
     conf_app.get_by_role("button", name="Clear filters").click()
     assert conf_app.js_errors == []
+
+
+def test_review_checkbox_and_filter(app):
+    reviewed = {
+        "reviewed_by": "u1",
+        "reviewed_by_name": "Alice",
+        "reviewed_at": "2026-01-01T00:00:00Z",
+    }
+    app.route(
+        f"{BASE}/jobs/job1/submissions/a1/review",
+        lambda route: route.fulfill(json=reviewed),
+    )
+    box = app.locator('tr[data-submission-id="a1"] .review-box')
+    badge = app.locator('tr[data-submission-id="a1"] .review-badge')
+    expect(badge).to_be_hidden()
+    box.locator("input").click()
+    expect(box).to_contain_text("by Alice")
+    expect(badge).to_be_visible()
+    app.select_option("#review-filter", "reviewed")
+    assert_row_order(app, ["a1"])
+    assert app.js_errors == []
+
+
+def test_shows_who_already_reviewed(page):
+    _load_job(
+        page,
+        [
+            _sub(
+                "a1",
+                "A",
+                "q1",
+                8,
+                reviewed_by="u2",
+                reviewed_by_name="Bob",
+                reviewed_at="2026-01-01T00:00:00Z",
+            )
+        ],
+    )
+    box = page.locator('tr[data-submission-id="a1"] .review-box')
+    expect(box).to_contain_text("by Bob")
+    expect(box.locator("input")).to_be_checked()
+    expect(page.locator(".review-badge")).to_be_visible()
