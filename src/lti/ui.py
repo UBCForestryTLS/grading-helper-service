@@ -185,6 +185,9 @@ def render_instructor_ui(
     .student-tag {{ display: none; font-size: 0.8em; color: #666; margin-bottom: 6px; }}
     #results-table.flat-view .student-tag {{ display: block; }}
     .review-box {{ margin-top: 10px; font-size: 0.85em; }}
+    .review-badge {{ width: fit-content; margin-bottom: 6px; padding: 2px 8px;
+    border-radius: 10px; background: #d4edda; color: #155724;
+    font-size: 0.8em; font-weight: 600; }}
   </style>
 </head>
 <body>
@@ -949,6 +952,7 @@ def render_instructor_ui(
           }}
           
         const tdQA = createEl('td', 'qa-cell');
+        tdQA.appendChild(createEl('div', 'review-badge hidden', 'Reviewed'));
         tdQA.appendChild(createEl('div', 'student-tag', 'Student ' + uid));
         tdQA.appendChild(createEl('div', 'qa-name', stripHtml(sub.question_name) || ('Q' + sub.question_id)));
         tdQA.appendChild(createEl('div', 'qa-question', stripHtml(sub.question_text) || '\u2014'));
@@ -1478,7 +1482,8 @@ document.getElementById('btn-cancel-grading').addEventListener('click', async ()
     function renderReview(sub) {{
         const row = rowNodes[sub.submission_id];
         const box = row && row.querySelector('.review-box');
-         if (!box) return;
+        if (!box) return;
+        row.querySelector('.review-badge').classList.toggle('hidden', !isReviewed(sub));
         box.textContent = '';
         const label = createEl('label');
         const checkbox = createEl('input');

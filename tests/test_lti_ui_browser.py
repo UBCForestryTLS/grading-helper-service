@@ -498,8 +498,11 @@ def test_review_checkbox_and_filter(app):
         lambda route: route.fulfill(json=reviewed),
     )
     box = app.locator('tr[data-submission-id="a1"] .review-box')
+    badge = app.locator('tr[data-submission-id="a1"] .review-badge')
+    expect(badge).to_be_hidden()
     box.locator("input").click()
     expect(box).to_contain_text("by Alice")
+    expect(badge).to_be_visible()
     app.select_option("#review-filter", "reviewed")
     assert_row_order(app, ["a1"])
     assert app.js_errors == []
