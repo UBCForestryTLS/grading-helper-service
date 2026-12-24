@@ -506,3 +506,24 @@ def test_review_checkbox_and_filter(app):
     app.select_option("#review-filter", "reviewed")
     assert_row_order(app, ["a1"])
     assert app.js_errors == []
+
+
+def test_shows_who_already_reviewed(page):
+    _load_job(
+        page,
+        [
+            _sub(
+                "a1",
+                "A",
+                "q1",
+                8,
+                reviewed_by="u2",
+                reviewed_by_name="Bob",
+                reviewed_at="2026-01-01T00:00:00Z",
+            )
+        ],
+    )
+    box = page.locator('tr[data-submission-id="a1"] .review-box')
+    expect(box).to_contain_text("by Bob")
+    expect(box.locator("input")).to_be_checked()
+    expect(page.locator(".review-badge")).to_be_visible()

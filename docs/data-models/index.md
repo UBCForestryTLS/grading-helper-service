@@ -53,6 +53,9 @@ erDiagram
         string grading_error
         string overridden_by
         string overridden_at
+        string reviewed_by
+        string reviewed_by_name
+        string reviewed_at
     }
 
     LTIState {
@@ -112,6 +115,8 @@ erDiagram
 | Check instructor role | `pk=LAUNCH#{launch_id}`, `sk=LAUNCH` | `require_instructor()` |
 | Set instructor override | `pk=JOB#{job_id}`, `sk=SUB#{sub_id}` | `SubmissionRepository.set_override()` |
 | Clear instructor override | `pk=JOB#{job_id}`, `sk=SUB#{sub_id}` | `SubmissionRepository.clear_override()` |
+| Mark submission reviewed | `pk=JOB#{job_id}`, `sk=SUB#{sub_id}` (conditional write) | `SubmissionRepository.mark_reviewed()` |
+| Remove reviewed mark | `pk=JOB#{job_id}`, `sk=SUB#{sub_id}` | `SubmissionRepository.clear_review()` |
 
 ## GSI Design
 
@@ -220,6 +225,9 @@ One student answer to one question. Defined in `src/models/submission.py`.
 | `overridden_at` | `datetime \| None` | When the Instructor override was done |
 | `grading_status` | `GradingStatus` | Current grading state: `PENDING`, `GRADED`, or `FAILED` |
 | `grading_error` | `str \| None` | Error message when submission grading fails |
+| `reviewed_by` | `str \| None` | Canvas user ID of the instructor/TA who marked it reviewed |
+| `reviewed_by_name` | `str \| None` | Reviewer's display name (user ID if no name is available) |
+| `reviewed_at` | `datetime \| None` | When it was marked reviewed. All three review fields are cleared by a new AI grade, but not by an override |
 
 ### GradingStatus
 

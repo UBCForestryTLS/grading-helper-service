@@ -185,7 +185,10 @@ List all submissions for a grading job, including AI grades and feedback if grad
     "effective_grade": 5.0,
     "effective_feedback": "Excellent explanation.",
     "overridden_by": "42",
-    "overridden_at": "2026-03-10T16:00:00+00:00"
+    "overridden_at": "2026-03-10T16:00:00+00:00",
+    "reviewed_by": "42",
+    "reviewed_by_name": "Alex Smith",
+    "reviewed_at": "2026-03-10T16:05:00+00:00"
   }
 ]
 ```
@@ -207,6 +210,25 @@ Lets instructor set or clear a grade/feedback override on a single submission.
   "revert": false
 }
 ```
+
+### `POST /jobs/{job_id}/submissions/{submission_id}/review`
+
+Mark a submission as reviewed by the current user. The first reviewer is kept; marking your own again changes nothing.
+
+- **Auth:** Required
+- **Errors:** 404 if job or submission not found, 403 if wrong course, 409 if grading has not finished or someone else already reviewed it
+
+**Response:** Updated `Submission` object
+
+### `DELETE /jobs/{job_id}/submissions/{submission_id}/review`
+
+Remove the reviewed mark. Any instructor or TA in the course can do this, including for another person's mark.
+
+- **Auth:** Required
+- **Errors:** 404 if job or submission not found, 403 if wrong course, 409 if grading has not finished
+
+**Response:** Updated `Submission` object
+
 ---
 
 ## LTI Endpoints
